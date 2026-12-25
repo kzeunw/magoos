@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Know the Globe</title>
+<meta name="description" content="Learn every country, territory, flag and capital by recalling them, not by clicking on them.">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23143445'/%3E%3Cpath d='M8 9c4-3 8-2 9 1s-3 4-3 7-3 4-5 2-4-7-1-10z' fill='%237fa3a0'/%3E%3Ccircle cx='21' cy='19' r='4.5' fill='%23ffb31a'/%3E%3C/svg%3E">
+<link rel="preload" href="vendor/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="css/style.css">
+<script>
+  try { const t = JSON.parse(localStorage.getItem('know-the-globe:v1'))?.settings?.theme; if (t && t !== 'auto') document.documentElement.dataset.theme = t; } catch {}
+</script>
+</head>
+<body data-view="loading">
+<div id="map" aria-label="Interactive globe"></div>
+<canvas id="locator" aria-hidden="true"></canvas>
+
+<div id="loading" role="status"><p>Unrolling the map…</p></div>
+
+<!-- HOME -->
+<main id="home">
+  <header class="home-head">
+    <h1>Know the Globe</h1>
+    <div class="seg" role="radiogroup" aria-label="Map" id="deck">
+      <button role="radio" data-v="world">World</button><button role="radio" data-v="us">US states</button>
+    </div>
+  </header>
+
+  <section aria-labelledby="h-mode">
+    <h2 id="h-mode">What to recall</h2>
+    <div class="modes" id="mode" role="radiogroup" aria-labelledby="h-mode"></div>
+  </section>
+
+  <section aria-labelledby="h-session">
+    <h2 id="h-session">How to practise</h2>
+    <div class="seg wide" id="session" role="radiogroup" aria-labelledby="h-session">
+      <button role="radio" data-v="learn">Learn</button><button role="radio" data-v="test">Full run</button><button role="radio" data-v="weak">Weak spots</button>
+    </div>
+    <p class="help" id="session-help"></p>
+  </section>
+
+  <section aria-labelledby="h-pool">
+    <h2 id="h-pool">Territories</h2>
+    <div class="chips" id="groups" role="group" aria-label="Regions"></div>
+    <div id="world-filters">
+      <label class="row">Preset
+        <select id="preset"></select>
+      </label>
+      <div class="chips small" id="status" role="group" aria-label="Political status"></div>
+      <label class="row">Shape
+        <select id="shape">
+          <option value="any">Any</option><option value="island">Islands only</option><option value="locked">Landlocked only</option><option value="tiny">Tiny only (under 1,000 km²)</option>
+        </select>
+      </label>
+    </div>
+    <button class="link" id="edit-list"></button>
+  </section>
+
+  <details id="options">
+    <summary>Options</summary>
+    <div class="opts" id="opts"></div>
+    <div class="row data-row">
+      <button class="btn quiet" id="export">Back up progress</button>
+      <button class="btn quiet" id="import">Restore</button>
+      <button class="btn quiet" id="reset">Reset progress</button>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+    </div>
+  </details>
+
+  <footer class="start">
+    <div class="meter" id="meter"></div>
+    <div class="start-row">
+      <button class="btn quiet" id="explore">Explore the map</button>
+      <button class="btn primary" id="start">Start</button>
+    </div>
+  </footer>
+</main>
+
+<!-- PLAY -->
+<div id="play" hidden>
+  <div class="bar">
+    <button class="btn quiet" id="quit">End</button>
+    <div class="progress"><i id="fill"></i></div>
+    <span id="count"></span>
+    <span id="score"></span>
+    <span id="clock"></span>
+  </div>
+
+  <div id="stage" hidden><img id="stage-flag" alt="Flag to identify"><p id="stage-note"></p></div>
+
+  <section id="dock" data-state="ask">
+    <div class="verdict" id="verdict" aria-live="polite"></div>
+    <div class="ask">
+      <img id="dock-flag" alt="" hidden>
+      <div class="ask-main">
+        <p id="prompt"></p>
+        <p id="hint" hidden></p>
+      </div>
+    </div>
+    <form id="form" autocomplete="off">
+      <input id="answer" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-describedby="nudge">
+      <button class="btn primary" id="submit">Check</button>
+    </form>
+    <p id="nudge" role="status"></p>
+    <div class="tools">
+      <button class="btn quiet" id="btn-hint" type="button">Hint <kbd>/</kbd></button>
+      <button class="btn quiet" id="btn-give" type="button">I don’t know <kbd>Ctrl ↵</kbd></button>
+      <button class="btn quiet" id="btn-flag" type="button">Show flag</button>
+      <button class="btn quiet" id="btn-hook" type="button">Add memory hook</button>
+    </div>
+    <div id="hook-box" hidden>
+      <label for="hook">Your memory hook</label>
+      <input id="hook" type="text" maxlength="140" placeholder="e.g. Chad’s neighbour Niger sits right above Nigeria">
+    </div>
+  </section>
+</div>
+
+<!-- MAP CONTROLS -->
+<div id="zoom" role="group" aria-label="Map view">
+  <button id="z-in" title="Zoom in (↑)" aria-label="Zoom in">+</button>
+  <button id="z-out" title="Zoom out (↓)" aria-label="Zoom out">−</button>
+  <button id="z-close" title="Close-up of the territory" aria-label="Close-up of the territory"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/><circle cx="10" cy="10" r="2.2" fill="currentColor" stroke="none"/></svg></button>
+  <button id="z-back" title="Back to the territory in context" aria-label="Back to the territory in context"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c3 4 3 10 0 14M10 3c-3 4-3 10 0 14"/></svg></button>
+</div>
+
+<!-- RESULTS -->
+<main id="results" hidden>
+  <h2 id="r-title"></h2>
+  <p id="r-sub"></p>
+  <div class="tally" id="r-tally"></div>
+  <div id="r-misses"></div>
+  <div class="start-row">
+    <button class="btn quiet" id="r-home">Home</button>
+    <button class="btn quiet" id="r-again">Go again</button>
+    <button class="btn primary" id="r-drill">Drill the misses</button>
+  </div>
+</main>
+
+<!-- EXPLORE -->
+<div id="exploring" hidden>
+  <div class="bar">
+    <button class="btn quiet" id="x-home">Back</button>
+    <input id="x-search" type="search" placeholder="Find a territory or capital" list="x-list" aria-label="Find a territory or capital">
+    <datalist id="x-list"></datalist>
+    <button class="btn quiet" id="x-labels" aria-pressed="true">Names on</button>
+  </div>
+  <aside id="card" hidden></aside>
+</div>
+
+<!-- TERRITORY LIST -->
+<dialog id="list-dialog">
+  <header><h2>Pick territories</h2><input type="search" id="l-search" placeholder="Filter" aria-label="Filter the list"></header>
+  <div id="l-body"></div>
+  <footer><button class="btn quiet" id="l-all">Include all</button><span id="l-count"></span><button class="btn primary" id="l-done">Done</button></footer>
+</dialog>
+
+<noscript><p style="padding:2rem">This game needs JavaScript.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
